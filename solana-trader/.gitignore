@@ -1,0 +1,8 @@
+.env
+*.key
+keypair*.json
+state/
+__pycache__/
+.pytest_cache/
+data/*.csv
+!data/.gitkeep
