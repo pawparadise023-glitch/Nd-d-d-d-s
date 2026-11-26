@@ -118,6 +118,14 @@ def main(refresh: bool = True) -> dict:
     main_rows += [_row("Bot - COFFRE-FORT (jamais vu)", res_lock), _row("Buy & hold (coffre-fort)", eq=M.buy_and_hold(lock))]
     R["main"] = main_rows
 
+    # Recent windows (the 2021 mania dominates the full-history numbers)
+    win_rows = []
+    for label, start in [("Depuis août 2022 (après le krach)", "2022-08-18"), ("Depuis janv. 2024", "2024-01-01"),
+                         ("12 derniers mois", (sol.index[-1] - pd.Timedelta(days=365)).strftime("%Y-%m-%d"))]:
+        d = sol[sol.index >= pd.Timestamp(start, tz="UTC")]
+        win_rows += [_row(f"Bot - {label}", _bt(d, tgt)), _row("  buy & hold", eq=M.buy_and_hold(d))]
+    R["windows"] = win_rows
+
     # Yearly breakdown
     years = []
     eq = res_full.equity
@@ -190,6 +198,7 @@ def main(refresh: bool = True) -> dict:
         "psr_lockbox": M.probabilistic_sharpe(res_lock.returns.iloc[1:]),
         "bootstrap_full": bootstrap_returns(r_full, block=20, n=2000),
         "bootstrap_1y": bootstrap_1y(r_full),
+        "bootstrap_1y_recent": bootstrap_1y(_bt(sol[sol.index >= pd.Timestamp("2022-08-18", tz="UTC")], tgt).returns.iloc[1:]),
     }
     R["today"] = {"date": sol.index[-1].strftime("%Y-%m-%d"), "target": float(tgt.iloc[-1]),
                   "price": float(sol["close"].iloc[-1])}
@@ -226,6 +235,8 @@ def render(R: dict) -> str:
           f"+ {R['costs']['network_usd']} $ de frais réseau._\n",
           "## 1. Résultat principal (SOL/USDC, décisions journalières)\n",
           _table(R["main"], COLS),
+          "\n### Fenêtres récentes (sans la bulle de 2021)\n",
+          _table(R["windows"], COLS),
           "\n## 2. Année par année\n",
           "| Année | Bot | Buy & hold | Pire baisse bot | Pire baisse B&H |\n|---|---|---|---|---|\n"]
     for y in R["years"]:
@@ -248,7 +259,10 @@ def render(R: dict) -> str:
            f"- PSR sur le coffre-fort seul (6 mois, peu de données) : {s['psr_lockbox']:.1%}\n",
            f"- Simulation d'**une année** (bootstrap par blocs de 20 jours) : probabilité de perte {b1['p_loss']:.0%}, "
            f"médiane {b1['p50']:+.0%}, 5 % pire cas {b1['p05']:+.0%}, 5 % meilleur cas {b1['p95']:+.0%}, "
-           f"pire baisse médiane {b1['mdd_p50']:.0%} (5 % pire cas {b1['mdd_p05']:.0%})\n",
+           f"pire baisse médiane {b1['mdd_p50']:.0%} (5 % pire cas {b1['mdd_p05']:.0%}) — optimiste car inclut 2021\n",
+           f"- Même simulation à partir des seules données depuis août 2022 : probabilité de perte {s['bootstrap_1y_recent']['p_loss']:.0%}, "
+           f"médiane {s['bootstrap_1y_recent']['p50']:+.0%}, 5 % pire cas {s['bootstrap_1y_recent']['p05']:+.0%}, "
+           f"5 % meilleur cas {s['bootstrap_1y_recent']['p95']:+.0%}\n",
            f"\n## 6. Signal du jour\n\nBougie du {R['today']['date']} (SOL {R['today']['price']:.2f} $) : "
            f"exposition cible **{R['today']['target']:.0%}** en SOL, le reste en USDC.\n"]
     return "".join(md)

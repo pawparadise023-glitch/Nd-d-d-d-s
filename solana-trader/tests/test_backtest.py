@@ -81,3 +81,19 @@ def test_many_random_books_stay_solvent():
         tgt = pd.Series(rng.choice([0, 0.25, 0.5, 1.0], len(df)), df.index)
         res = BT.run(df, tgt, BT.CostModel(100, 100, 2.0), initial=200)
         assert (res.equity > 0).all()
+
+
+def test_engine_matches_closed_form_without_costs():
+    """Independent check: with no costs and no band, value at each open follows
+    V(t+1) = V(t) * (1 + w(t-1) * (open(t+1)/open(t) - 1))."""
+    df = make_ohlc(200, seed=11)
+    rng = np.random.default_rng(11)
+    w = pd.Series(rng.uniform(0, 1, len(df)), df.index)
+    res = BT.run(df, w, FREE, initial=1000, rebalance_band=0.0, min_trade_usd=0.0)
+    o, c, wv = df.open.to_numpy(), df.close.to_numpy(), w.to_numpy()
+    V = 1000.0
+    for t in range(1, len(df)):
+        close_val = V * (1 + wv[t - 1] * (c[t] / o[t] - 1))
+        assert res.equity.iloc[t] == pytest.approx(close_val, rel=1e-9)
+        if t + 1 < len(df):
+            V = V * (1 + wv[t - 1] * (o[t + 1] / o[t] - 1))
